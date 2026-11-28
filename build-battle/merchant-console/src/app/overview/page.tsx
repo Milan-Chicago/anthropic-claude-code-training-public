@@ -1,5 +1,5 @@
 import { StatusBadge } from "@/components/ui/payments/StatusBadge"
-import { merchantById } from "@/data/merchants"
+import { merchantById, merchantCurrencies } from "@/data/merchants"
 import { dailyVolume, headlineMetrics } from "@/data/metrics"
 import { store } from "@/data/store"
 import { formatDate } from "@/lib/dates"
@@ -9,12 +9,14 @@ import { VolumeChart } from "./volume-chart"
 
 export default function OverviewPage() {
   const metrics = headlineMetrics()
-  const volume = dailyVolume(30)
-
-  const chartData = volume.map((day) => ({
-    date: day.date.slice(5),
-    Captured: day.captured / 100,
-    Refunded: day.refunded / 100,
+  // One series per currency: there is no FX conversion, so they never mix.
+  const volumes = merchantCurrencies.map((currency) => ({
+    currency,
+    data: dailyVolume(30, currency).map((day) => ({
+      date: day.date.slice(5),
+      Captured: day.captured,
+      Refunded: day.refunded,
+    })),
   }))
 
   const recent = [...store.payments]
@@ -46,9 +48,16 @@ export default function OverviewPage() {
           Daily volume
         </h2>
         <p className="mt-0.5 text-sm/6 text-gray-500">
-          Captured against refunded over the last 30 days.
+          Captured against refunded over the last 30 days, by currency.
         </p>
-        <VolumeChart data={chartData} />
+        {volumes.map(({ currency, data }) => (
+          <div key={currency} className="mt-6">
+            <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">
+              {currency}
+            </h3>
+            <VolumeChart data={data} currency={currency} />
+          </div>
+        ))}
       </div>
 
       <div className="mt-10">

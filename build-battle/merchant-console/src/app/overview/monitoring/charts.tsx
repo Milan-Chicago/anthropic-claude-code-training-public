@@ -3,12 +3,22 @@
 import { BarChart } from "@/components/BarChart"
 import { ComboChart } from "@/components/ComboChart"
 import { ConditionalBarChart } from "@/components/ConditionalBarChart"
+import { Currency } from "@/data/types"
+import { formatMoneyCompact } from "@/lib/money"
 import { formatters } from "@/lib/utils"
 
-const money = (value: number) =>
-  formatters.currency({ number: value, maxFractionDigits: 0 })
+/** Volumes arrive as integer minor units and are formatted only here. */
+const moneyIn = (currency: Currency) => (value: number) =>
+  formatMoneyCompact(value, currency)
 
-export function VolumeByWeek({ data }: { data: Record<string, any>[] }) {
+export function VolumeByWeek({
+  data,
+  currency,
+}: {
+  data: Record<string, any>[]
+  currency: Currency
+}) {
+  const money = moneyIn(currency)
   return (
     <>
       <BarChart
@@ -36,7 +46,14 @@ export function VolumeByWeek({ data }: { data: Record<string, any>[] }) {
   )
 }
 
-export function CountAndVolume({ data }: { data: Record<string, any>[] }) {
+export function CountAndVolume({
+  data,
+  currency,
+}: {
+  data: Record<string, any>[]
+  currency: Currency
+}) {
+  const money = moneyIn(currency)
   return (
     <>
       <ComboChart
@@ -64,6 +81,7 @@ export function CountAndVolume({ data }: { data: Record<string, any>[] }) {
           categories: ["Captured volume"],
           colors: ["lightGray"],
           showYAxis: false,
+          valueFormatter: money,
         }}
         className="mt-4 h-60 md:hidden"
       />

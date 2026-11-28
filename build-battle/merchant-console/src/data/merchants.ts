@@ -1,4 +1,4 @@
-import { Merchant } from "./types"
+import { Currency, Merchant } from "./types"
 
 /**
  * Fictional merchants. Nothing here corresponds to a real business.
@@ -88,3 +88,8 @@ export const merchants: Merchant[] = [
 ]
 
 export const merchantById = (id: string) => merchants.find((m) => m.id === id)
+
+/** Currencies merchants settle in, in the order merchants are listed. */
+export const merchantCurrencies: Currency[] = [
+  ...new Set(merchants.map((m) => m.currency)),
+]
