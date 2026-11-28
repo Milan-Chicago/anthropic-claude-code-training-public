@@ -1,5 +1,9 @@
+import { generateCardNumber } from "@/lib/cards"
 import { merchants } from "./merchants"
 import {
+  Card,
+  CardCategory,
+  CardStatus,
   Currency,
   Dispute,
   Payment,
@@ -148,7 +152,63 @@ export function generate() {
   }
 
   const payouts = generatePayouts(payments)
-  return { payments, refunds, disputes, payouts }
+  const cards = generateCards()
+  return { payments, refunds, disputes, payouts, cards }
+}
+
+/**
+ * A few previously issued cards so /cards is not empty on first boot.
+ * Uses its own PRNG: drawing from the shared one would reshuffle every
+ * payment, refund, dispute, and payout seeded above.
+ */
+function generateCards(): Card[] {
+  const cardRand = mulberry32(SEED + 201)
+  const digit = () => Math.floor(cardRand() * 10)
+
+  const seeds: {
+    merchantId: string
+    nickname: string
+    spendLimit: number
+    spent: number
+    category: CardCategory
+    status: CardStatus
+    daysAgo: number
+  }[] = [
+    { merchantId: "mch_01", nickname: "Google Ads", spendLimit: 500_000, spent: 431_250, category: "advertising", status: "active", daysAgo: 41 },
+    { merchantId: "mch_02", nickname: "Figma seats", spendLimit: 120_000, spent: 36_000, category: "software", status: "active", daysAgo: 33 },
+    { merchantId: "mch_05", nickname: "Messe Berlin travel", spendLimit: 800_000, spent: 212_900, category: "travel", status: "frozen", daysAgo: 20 },
+    { merchantId: "mch_04", nickname: "Freelance illustrator", spendLimit: 250_000, spent: 250_000, category: "contractors", status: "active", daysAgo: 12 },
+    { merchantId: "mch_08", nickname: "Old Meta ads", spendLimit: 300_000, spent: 118_420, category: "advertising", status: "cancelled", daysAgo: 64 },
+  ]
+
+  return seeds.map((seed, index) => {
+    const merchant = merchants.find((m) => m.id === seed.merchantId)!
+    const createdAt = new Date(GENERATED_AT)
+    createdAt.setUTCDate(createdAt.getUTCDate() - seed.daysAgo)
+    createdAt.setUTCHours(9 + index, 15, 0, 0)
+    const issued = createdAt.toISOString()
+    const later = new Date(createdAt.getTime() + 5 * 86_400_000).toISOString()
+
+    const events: Card["events"] = [{ type: "issued", at: issued }]
+    if (seed.status === "frozen") events.push({ type: "frozen", at: later })
+    if (seed.status === "cancelled") events.push({ type: "cancelled", at: later })
+
+    return {
+      id: `card_${pad(index + 1, 4)}`,
+      merchantId: seed.merchantId,
+      nickname: seed.nickname,
+      // Only the last four survive generation; the full number is discarded here.
+      last4: generateCardNumber(digit).slice(-4),
+      numberRef: `cref_seed_${pad(index + 1, 4)}`,
+      spendLimit: seed.spendLimit,
+      spent: seed.spent,
+      currency: merchant.currency as Currency,
+      category: seed.category,
+      status: seed.status,
+      createdAt: issued,
+      events,
+    }
+  })
 }
 
 function generatePayouts(payments: Payment[]): Payout[] {
