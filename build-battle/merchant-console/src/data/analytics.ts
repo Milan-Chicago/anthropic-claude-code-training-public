@@ -1,10 +1,12 @@
 import { GENERATED_AT } from "./generate"
 import { merchants } from "./merchants"
 import { store } from "./store"
+import { Currency } from "./types"
 
 /**
  * Weekly rollups for the monitoring dashboard. Buckets are UTC weeks ending
- * on the generation date, oldest first.
+ * on the generation date, oldest first. Volumes are integer minor units in
+ * the one currency asked for; currencies are never summed together.
  */
 
 const WEEK_MS = 7 * 86_400_000
@@ -40,7 +42,7 @@ const inWeek = (iso: string, week: WeekBucket) => {
 }
 
 /** Captured volume this period against the period before it. */
-export function volumeByWeek(count = 12) {
+export function volumeByWeek(count: number, currency: Currency) {
   const current = weeks(count)
   return current.map((week) => {
     const previous: WeekBucket = {
@@ -50,28 +52,33 @@ export function volumeByWeek(count = 12) {
     }
     const sum = (bucket: WeekBucket) =>
       store.payments
-        .filter((p) => p.status === "captured" && inWeek(p.createdAt, bucket))
-        .reduce((total, p) => total + p.amount, 0) / 100
+        .filter(
+          (p) =>
+            p.currency === currency &&
+            p.status === "captured" &&
+            inWeek(p.createdAt, bucket),
+        )
+        .reduce((total, p) => total + p.amount, 0)
 
     return {
       date: week.date,
-      "This period": Math.round(sum(week)),
-      "Previous period": Math.round(sum(previous)),
+      "This period": sum(week),
+      "Previous period": sum(previous),
     }
   })
 }
 
 /** Payment count against captured volume, for the biaxial chart. */
-export function countAndVolumeByWeek(count = 12) {
+export function countAndVolumeByWeek(count: number, currency: Currency) {
   return weeks(count).map((week) => {
-    const inBucket = store.payments.filter((p) => inWeek(p.createdAt, week))
+    const inBucket = store.payments.filter(
+      (p) => p.currency === currency && inWeek(p.createdAt, week),
+    )
     const captured = inBucket.filter((p) => p.status === "captured")
     return {
       date: week.date,
       Payments: inBucket.length,
-      "Captured volume": Math.round(
-        captured.reduce((total, p) => total + p.amount, 0) / 100,
-      ),
+      "Captured volume": captured.reduce((total, p) => total + p.amount, 0),
     }
   })
 }

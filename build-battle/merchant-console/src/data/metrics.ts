@@ -1,48 +1,40 @@
-import { lastUtcDays } from "@/lib/dates"
+import { lastUtcDays, utcDayKey } from "@/lib/dates"
+import { Currency } from "./types"
 import { GENERATED_AT } from "./generate"
 import { store } from "./store"
 
 /**
- * Dashboard metrics. Everything here is reported in USD minor units for the
- * headline figures, because the overview is an internal ops screen rather
- * than a merchant statement.
+ * Dashboard metrics. Amounts are integer minor units. Series that sum
+ * amounts take a currency and only count payments in it, because there is no
+ * FX conversion here and adding USD to EUR produces a meaningless number.
  */
 
 export interface DailyVolume {
   date: string
+  currency: Currency
+  /** Integer minor units. */
   captured: number
+  /** Integer minor units. */
   refunded: number
 }
 
-export function dailyVolume(days = 30): DailyVolume[] {
+export function dailyVolume(days: number, currency: Currency): DailyVolume[] {
   const keys = lastUtcDays(days, GENERATED_AT)
   const buckets = new Map<string, DailyVolume>(
-    keys.map((date) => [date, { date, captured: 0, refunded: 0 }]),
+    keys.map((date) => [date, { date, currency, captured: 0, refunded: 0 }]),
   )
 
   for (const payment of store.payments) {
-    // Bucket by calendar date.
-    const key = new Date(payment.createdAt).toLocaleDateString("en-CA")
-    const bucket = buckets.get(key)
+    if (payment.currency !== currency) continue
+    // Bucketing is UTC, whatever timezone the server runs in.
+    const bucket = buckets.get(utcDayKey(payment.createdAt))
     if (!bucket) continue
 
-    if (payment.status === "captured") {
-      // Accumulate in major units for readability; round when reporting.
-      bucket.captured += payment.amount / 100
-    }
-    if (payment.status === "refunded") {
-      bucket.refunded += payment.amount / 100
-    }
+    if (payment.status === "captured") bucket.captured += payment.amount
+    if (payment.status === "refunded") bucket.refunded += payment.amount
   }
 
-  return keys.map((date) => {
-    const bucket = buckets.get(date)!
-    return {
-      date,
-      captured: Math.round(bucket.captured * 100),
-      refunded: Math.round(bucket.refunded * 100),
-    }
-  })
+  return keys.map((date) => buckets.get(date)!)
 }
 
 export function headlineMetrics() {
