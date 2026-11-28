@@ -84,42 +84,23 @@ export interface PaymentFilters {
 }
 
 export type CardStatus = "active" | "frozen" | "cancelled"
-
-/** The only kinds of spend a card can be locked to at issue time. */
-export type CardCategory =
-  | "advertising"
-  | "software"
-  | "travel"
-  | "contractors"
-  | "office_supplies"
-
 export type CardAction = "freeze" | "unfreeze" | "cancel"
+export type CardCategory = "advertising" | "software" | "travel" | "contractors" | "office_supplies"
 
-export interface CardEvent {
-  type: "issued" | "frozen" | "unfrozen" | "cancelled"
-  /** ISO 8601, always UTC. */
-  at: string
-}
-
-/**
- * A virtual card as stored. Never holds the full number: only the last four
- * and a reference to where an issuer would keep it. The full number exists
- * once, in the creation response.
- */
+/** Never holds the full number: last four plus an opaque reference only. */
 export interface Card {
   id: string
   merchantId: string
   nickname: string
   last4: string
   numberRef: string
-  /** Integer minor units, in `currency`. */
+  /** Integer minor units in `currency`, like `spent`. */
   spendLimit: number
-  /** Integer minor units spent so far, in `currency`. */
   spent: number
   currency: Currency
   category: CardCategory
   status: CardStatus
-  /** ISO 8601, always UTC. */
+  /** UTC ISO 8601, like each event's `at`. */
   createdAt: string
-  events: CardEvent[]
+  events: { type: "issued" | "frozen" | "unfrozen" | "cancelled"; at: string }[]
 }

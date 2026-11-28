@@ -1,107 +1,68 @@
 "use client"
 
 import { Button } from "@/components/Button"
-import { CardAction, CardStatus } from "@/data/types"
+import { Card, CardAction } from "@/data/types"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 
 /**
- * Freeze, unfreeze, or cancel a card without a full page reload. The server
- * enforces the state machine; this only offers the moves that are legal now.
- * Cancelling asks for a second click because it cannot be undone.
+ * Freeze, unfreeze, or cancel without a page reload. The server enforces the
+ * state machine; cancelling needs a second click because it is final.
  */
-export function CardActions({
-  cardId,
-  nickname,
-  status,
-  showCancel = false,
-}: {
-  cardId: string
-  nickname: string
-  status: CardStatus
-  showCancel?: boolean
-}) {
+export function CardActions({ card, showCancel = false }: { card: Card; showCancel?: boolean }) {
   const router = useRouter()
-  const [pending, setPending] = useState<CardAction | null>(null)
-  const [confirmingCancel, setConfirmingCancel] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  if (status === "cancelled") return null
+  const [pending, setPending] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [error, setError] = useState("")
+  if (card.status === "cancelled") return null
 
   const run = async (action: CardAction) => {
-    setPending(action)
-    setError(null)
+    setPending(true)
+    setError("")
     try {
-      const response = await fetch(`/api/cards/${encodeURIComponent(cardId)}`, {
+      const response = await fetch(`/api/cards/${card.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action }),
       })
       if (!response.ok) {
-        const body = await response.json().catch(() => null)
-        setError(body?.error?.message ?? "That did not work. Try again.")
-        return
+        setError((await response.json().catch(() => null))?.error?.message ?? "That did not work. Try again.")
+      } else {
+        setConfirming(false)
+        router.refresh()
       }
-      setConfirmingCancel(false)
-      router.refresh()
     } catch {
       setError("Could not reach the server. Try again.")
     } finally {
-      setPending(null)
+      setPending(false)
     }
   }
 
-  const toggle: CardAction = status === "frozen" ? "unfreeze" : "freeze"
-
+  const toggle = card.status === "frozen" ? "unfreeze" : "freeze"
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      {!confirmingCancel && (
-        <Button
-          variant="secondary"
-          className="py-1"
-          isLoading={pending === toggle}
-          loadingText={toggle === "freeze" ? "Freezing…" : "Unfreezing…"}
-          disabled={pending !== null}
-          aria-label={`${toggle === "freeze" ? "Freeze" : "Unfreeze"} ${nickname}`}
-          onClick={() => run(toggle)}
-        >
-          {toggle === "freeze" ? "Freeze" : "Unfreeze"}
-        </Button>
-      )}
-      {showCancel &&
-        (confirmingCancel ? (
-          <>
-            <span className="text-sm text-gray-700 dark:text-gray-300">
-              Cancel for good? This cannot be undone.
-            </span>
-            <Button
-              variant="destructive"
-              className="py-1"
-              isLoading={pending === "cancel"}
-              loadingText="Cancelling…"
-              onClick={() => run("cancel")}
-            >
-              Yes, cancel card
-            </Button>
-            <Button
-              variant="secondary"
-              className="py-1"
-              disabled={pending !== null}
-              onClick={() => setConfirmingCancel(false)}
-            >
-              Keep card
-            </Button>
-          </>
-        ) : (
-          <Button
-            variant="secondary"
-            className="py-1"
-            disabled={pending !== null}
-            onClick={() => setConfirmingCancel(true)}
-          >
-            Cancel card
+      {confirming ? (
+        <>
+          <span className="text-sm">Cancel for good? This cannot be undone.</span>
+          <Button variant="destructive" isLoading={pending} onClick={() => run("cancel")}>
+            Yes, cancel card
           </Button>
-        ))}
+          <Button variant="secondary" disabled={pending} onClick={() => setConfirming(false)}>
+            Keep card
+          </Button>
+        </>
+      ) : (
+        <>
+          <Button variant="secondary" isLoading={pending} aria-label={`${toggle} ${card.nickname}`} onClick={() => run(toggle)}>
+            {toggle === "freeze" ? "Freeze" : "Unfreeze"}
+          </Button>
+          {showCancel && (
+            <Button variant="secondary" disabled={pending} onClick={() => setConfirming(true)}>
+              Cancel card
+            </Button>
+          )}
+        </>
+      )}
       {error && (
         <p role="alert" className="w-full text-right text-sm text-red-600 dark:text-red-400">
           {error}

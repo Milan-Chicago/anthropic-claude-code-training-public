@@ -20,9 +20,9 @@ interface Store {
   disputes: Dispute[]
   payouts: Payout[]
   cards: Card[]
-  /** Idempotency-Key → card id, so a double-submitted issue creates one card. */
+  /** Idempotency-Key → card id. */
   cardIdempotency: Map<string, string>
-  /** Wall-clock ms when the store was created; anchors the app clock. */
+  /** Wall-clock ms at boot; anchors the app clock to GENERATED_AT. */
   startedAt: number
 }
 
@@ -32,17 +32,8 @@ declare global {
 }
 
 function createStore(): Store {
-  const { payments, refunds, disputes, payouts, cards } = generate()
-  return {
-    merchants,
-    payments,
-    refunds,
-    disputes,
-    payouts,
-    cards,
-    cardIdempotency: new Map(),
-    startedAt: Date.now(),
-  }
+  const { payments, refunds, disputes, payouts } = generate()
+  return { merchants, payments, refunds, disputes, payouts, cards: [], cardIdempotency: new Map(), startedAt: Date.now() }
 }
 
 export const store: Store = globalThis.__northwindStore ?? createStore()
